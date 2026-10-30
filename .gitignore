@@ -1,0 +1,6 @@
+.venv
+analyse_image/data
+analyse_image/images
+analyse_image/modele
+apprentissage/data
+apprentissage/modele
