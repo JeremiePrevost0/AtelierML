@@ -19,6 +19,6 @@
   // Donner l'accès au serveur X11 (si nécessaire sur certains systèmes)
   "runArgs": [
     "--net=host"
-  ],
+  ]
 
 }

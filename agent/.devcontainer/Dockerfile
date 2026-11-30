@@ -15,8 +15,12 @@ RUN if [ "${REINSTALL_CMAKE_VERSION_FROM_SOURCE}" != "none" ]; then \
 
 # [Optional] Uncomment this section to install additional packages.
 RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
-    && apt-get -y install --no-install-recommends python3-pybind11 pybind11-dev python3-tk python3-venv \
-    zstd \
-    fonts-noto-color-emoji fonts-noto-core fonts-dejavu-core fonts-noto-extra
+    && apt-get -y install --no-install-recommends \
+    python3-pybind11 pybind11-dev python3-tk python3-venv \
+    zstd curl ca-certificates \
+    fonts-noto-color-emoji fonts-noto-core fonts-dejavu-core fonts-noto-extra \
+    && curl -fsSL https://ollama.com/install.sh | sh \
+    && curl -fsSL https://opencode.ai/v2/install | bash \
+    && rm -rf /var/lib/apt/lists/*
 
 # ajouter installation ollama et opencode
