@@ -2,7 +2,7 @@ Le Petit Prince|Antoine de Saint-Exupéry|9782070612758|1|
 Les Misérables|Victor Hugo|9782253096337|0|USR001
 L'Étranger|Albert Camus|9782070360024|1|
 Madame Bovary|Gustave Flaubert|9782070413119|0|USR002
-Le Rouge et le Noir|Stendhal|9782070411326|1|
+Le Rouge et le Noir|Stendhal|9782070411326|0|USR005
 Germinal|Émile Zola|9782253004226|0|USR003
 Le Père Goriot|Honoré de Balzac|9782253085119|1|
 Candide|Voltaire|9782070380015|1|

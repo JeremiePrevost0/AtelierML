@@ -1,6 +1,6 @@
 import argparse
 from pathlib import Path
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 import customtkinter as ctk
 
@@ -59,6 +59,7 @@ class LibraryApp(ctk.CTk):
         self.tree.column("author", width=220, minwidth=120, anchor="w")
         self.tree.column("isbn", width=170, minwidth=120, anchor="w")
         self.tree.column("status", width=220, minwidth=140, anchor="w")
+        self.tree.bind("<<TreeviewSelect>>", self._on_selection_changed)
 
         scrollbar = ttk.Scrollbar(
             table_frame, orient="vertical", command=self.tree.yview
@@ -67,17 +68,41 @@ class LibraryApp(ctk.CTk):
         self.tree.grid(row=0, column=0, padx=8, pady=8, sticky="nsew")
         scrollbar.grid(row=0, column=1, padx=(0, 8), pady=8, sticky="ns")
 
+        actions = ctk.CTkFrame(self)
+        actions.grid(row=2, column=0, padx=16, pady=(0, 8), sticky="ew")
+        actions.grid_columnconfigure(0, weight=1)
+
+        self.action_hint = ctk.CTkLabel(
+            actions, text="Sélectionnez un livre dans la liste.", anchor="w"
+        )
+        self.action_hint.grid(row=0, column=0, padx=12, pady=8, sticky="ew")
+
+        self.borrow_button = ctk.CTkButton(
+            actions, text="Emprunter", width=130, command=self._borrow_selected
+        )
+        self.borrow_button.grid(row=0, column=1, padx=(4, 4), pady=8)
+
+        self.delete_button = ctk.CTkButton(
+            actions,
+            text="Supprimer",
+            width=130,
+            fg_color="#b03a2e",
+            hover_color="#922b21",
+            command=self._delete_selected,
+        )
+        self.delete_button.grid(row=0, column=2, padx=(4, 12), pady=8)
+
         self.status_label = ctk.CTkLabel(self, text="", anchor="w")
-        self.status_label.grid(row=2, column=0, padx=20, pady=(0, 12), sticky="ew")
+        self.status_label.grid(row=3, column=0, padx=20, pady=(0, 12), sticky="ew")
+
+        self._on_selection_changed()
 
     def _load_data(self):
         try:
             self.service = LibraryService(self.data_dir)
         except LibraryError as exc:
             self.count_label.configure(text="")
-            self.status_label.configure(
-                text=f"Erreur : {exc}", text_color="#d9534f"
-            )
+            self._set_status(f"Erreur : {exc}", error=True)
             return
 
         self._display_books()
@@ -93,17 +118,111 @@ class LibraryApp(ctk.CTk):
             else:
                 status = f"Emprunté par {book.borrower_id}"
             self.tree.insert(
-                "", "end", values=(book.title, book.author, book.isbn, status)
+                "",
+                "end",
+                iid=book.isbn,
+                values=(book.title, book.author, book.isbn, status),
             )
 
         count = len(books)
         self.count_label.configure(text=f"{count} livre" + ("s" if count != 1 else ""))
         if books:
-            self.status_label.configure(
-                text=f"Données chargées depuis {self.data_dir}"
-            )
+            self._set_status(f"Données chargées depuis {self.data_dir}")
         else:
-            self.status_label.configure(text="Aucun livre dans la bibliothèque.")
+            self._set_status("Aucun livre dans la bibliothèque.")
+        self._on_selection_changed()
+
+    def _on_selection_changed(self, event=None):
+        isbn = self._selected_isbn()
+        if isbn is None:
+            self.action_hint.configure(text="Sélectionnez un livre dans la liste.")
+            self.borrow_button.configure(state="disabled")
+            self.delete_button.configure(state="disabled")
+            return
+
+        values = self.tree.item(isbn, "values")
+        self.action_hint.configure(text=f"Sélection : {values[0]}")
+        self.borrow_button.configure(state="normal")
+        self.delete_button.configure(state="normal")
+
+    def _selected_isbn(self):
+        selection = self.tree.selection()
+        if not selection:
+            return None
+        return selection[0]
+
+    def _selected_book(self):
+        isbn = self._selected_isbn()
+        if isbn is None:
+            self._set_status("Sélectionnez d'abord un livre.", error=True)
+            return None
+        if self.service is None:
+            self._set_status("Les données ne sont pas chargées.", error=True)
+            return None
+
+        book = self.service.find_book(isbn)
+        if book is None:
+            self._set_status("Livre introuvable.", error=True)
+            return None
+        return book
+
+    def _set_status(self, message, error=False):
+        self.status_label.configure(
+            text=message,
+            text_color="#d9534f" if error else ("gray10", "gray90"),
+        )
+
+    def _borrow_selected(self):
+        book = self._selected_book()
+        if book is None:
+            return
+        if not book.available:
+            self._set_status(f"« {book.title} » est déjà emprunté.", error=True)
+            return
+
+        dialog = ctk.CTkInputDialog(
+            text=f"ID de l'utilisateur pour « {book.title} » :",
+            title="Emprunter un livre",
+        )
+        user_id = dialog.get_input()
+        if user_id is None:
+            return
+        user_id = user_id.strip()
+        if not user_id:
+            self._set_status("L'ID utilisateur est obligatoire.", error=True)
+            return
+
+        try:
+            self.service.checkout(book.isbn, user_id)
+        except LibraryError as exc:
+            self._set_status(f"Erreur : {exc}", error=True)
+            return
+
+        self._display_books()
+        self._set_status(f"« {book.title} » emprunté par {user_id}.")
+
+    def _delete_selected(self):
+        book = self._selected_book()
+        if book is None:
+            return
+        if not book.available:
+            self._set_status("Impossible de supprimer un livre emprunté.", error=True)
+            return
+        if not messagebox.askyesno(
+            "Supprimer un livre",
+            f"Supprimer « {book.title} » ({book.isbn}) ?",
+            parent=self,
+        ):
+            return
+
+        try:
+            self.service.remove_book(book.isbn)
+        except LibraryError as exc:
+            self._set_status(f"Erreur : {exc}", error=True)
+            return
+
+        self._display_books()
+        self._set_status(f"« {book.title} » supprimé.")
 
 
 def parse_args():
