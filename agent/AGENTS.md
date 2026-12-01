@@ -11,7 +11,9 @@
   cmake --build build
   ```
 - Binary: `build/bibliotheque`
-- CMake globs `*.cpp` (`file(GLOB SOURCES "*.cpp")`) without `CONFIGURE_DEPENDS`: after adding/removing a source file, re-run the cmake configure step or it won't compile.
+- Sources are listed explicitly in `CMakeLists.txt` (no glob): add new `.cpp` files to the correct target (`bibliotheque_core`, `bibliotheque`, or the Python module) and re-run the cmake configure step.
+- C++ logic lives in the `bibliotheque_core` static library; the CLI `bibliotheque` links it. An optional pybind11 module `bibliotheque_py` is built when `python_bindings.cpp` exists (`BUILD_PYTHON_BINDINGS`, default ON).
+- The pybind11 module targets system Python 3.13; the repo venv `agent/.venv` uses the same interpreter, so add `agent/build` to `sys.path` to import `bibliotheque_py`.
 - No test target, test framework, CI, formatter, or linter config. Verification = clean build with `-Wall -Wextra -Wpedantic` (warnings are not errors) + manual run.
 
 ## Running / data
