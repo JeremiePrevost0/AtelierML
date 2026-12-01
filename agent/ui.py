@@ -20,27 +20,50 @@ class LibraryApp(ctk.CTk):
         self.minsize(800, 500)
 
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(1, weight=1)
+        self.grid_rowconfigure(0, weight=1)
 
         self._build_ui()
         self._load_data()
 
     def _build_ui(self):
-        header = ctk.CTkFrame(self)
-        header.grid(row=0, column=0, padx=16, pady=(16, 8), sticky="ew")
+        self.tabview = ctk.CTkTabview(self)
+        self.tabview.grid(row=0, column=0, padx=16, pady=(16, 8), sticky="nsew")
+
+        self._build_books_tab(self.tabview.add("Livres"))
+        self._build_users_tab(self.tabview.add("Utilisateurs"))
+
+        self.status_label = ctk.CTkLabel(self, text="", anchor="w")
+        self.status_label.grid(row=1, column=0, padx=20, pady=(0, 12), sticky="ew")
+
+        self._on_selection_changed()
+
+    def _build_books_tab(self, tab):
+        tab.grid_columnconfigure(0, weight=1)
+        tab.grid_rowconfigure(1, weight=1)
+
+        header = ctk.CTkFrame(tab)
+        header.grid(row=0, column=0, padx=8, pady=(8, 4), sticky="ew")
         header.grid_columnconfigure(0, weight=1)
 
         ctk.CTkLabel(
             header,
-            text="Livres",
-            font=ctk.CTkFont(size=20, weight="bold"),
+            text="Liste des livres",
+            font=ctk.CTkFont(size=18, weight="bold"),
         ).grid(row=0, column=0, padx=12, pady=8, sticky="w")
 
         self.count_label = ctk.CTkLabel(header, text="")
         self.count_label.grid(row=0, column=1, padx=12, pady=8, sticky="e")
 
-        table_frame = ctk.CTkFrame(self)
-        table_frame.grid(row=1, column=0, padx=16, pady=(0, 8), sticky="nsew")
+        self.add_book_button = ctk.CTkButton(
+            header,
+            text="Ajouter un livre",
+            width=150,
+            command=self._open_add_book_form,
+        )
+        self.add_book_button.grid(row=0, column=2, padx=(4, 12), pady=8)
+
+        table_frame = ctk.CTkFrame(tab)
+        table_frame.grid(row=1, column=0, padx=8, pady=(0, 4), sticky="nsew")
         table_frame.grid_columnconfigure(0, weight=1)
         table_frame.grid_rowconfigure(0, weight=1)
 
@@ -68,8 +91,8 @@ class LibraryApp(ctk.CTk):
         self.tree.grid(row=0, column=0, padx=8, pady=8, sticky="nsew")
         scrollbar.grid(row=0, column=1, padx=(0, 8), pady=8, sticky="ns")
 
-        actions = ctk.CTkFrame(self)
-        actions.grid(row=2, column=0, padx=16, pady=(0, 8), sticky="ew")
+        actions = ctk.CTkFrame(tab)
+        actions.grid(row=2, column=0, padx=8, pady=(0, 8), sticky="ew")
         actions.grid_columnconfigure(0, weight=1)
 
         self.action_hint = ctk.CTkLabel(
@@ -92,20 +115,66 @@ class LibraryApp(ctk.CTk):
         )
         self.delete_button.grid(row=0, column=2, padx=(4, 12), pady=8)
 
-        self.status_label = ctk.CTkLabel(self, text="", anchor="w")
-        self.status_label.grid(row=3, column=0, padx=20, pady=(0, 12), sticky="ew")
+    def _build_users_tab(self, tab):
+        tab.grid_columnconfigure(0, weight=1)
+        tab.grid_rowconfigure(1, weight=1)
 
-        self._on_selection_changed()
+        header = ctk.CTkFrame(tab)
+        header.grid(row=0, column=0, padx=8, pady=(8, 4), sticky="ew")
+        header.grid_columnconfigure(0, weight=1)
+
+        ctk.CTkLabel(
+            header,
+            text="Liste des utilisateurs",
+            font=ctk.CTkFont(size=18, weight="bold"),
+        ).grid(row=0, column=0, padx=12, pady=8, sticky="w")
+
+        self.users_count_label = ctk.CTkLabel(header, text="")
+        self.users_count_label.grid(row=0, column=1, padx=12, pady=8, sticky="e")
+
+        self.add_user_button = ctk.CTkButton(
+            header,
+            text="Ajouter un utilisateur",
+            width=170,
+            command=self._open_add_user_form,
+        )
+        self.add_user_button.grid(row=0, column=2, padx=(4, 12), pady=8)
+
+        table_frame = ctk.CTkFrame(tab)
+        table_frame.grid(row=1, column=0, padx=8, pady=(0, 8), sticky="nsew")
+        table_frame.grid_columnconfigure(0, weight=1)
+        table_frame.grid_rowconfigure(0, weight=1)
+
+        columns = ("name", "user_id")
+        self.users_tree = ttk.Treeview(
+            table_frame, columns=columns, show="headings", selectmode="browse"
+        )
+        self.users_tree.heading("name", text="Nom")
+        self.users_tree.heading("user_id", text="Identifiant")
+        self.users_tree.column("name", width=360, minwidth=180, anchor="w")
+        self.users_tree.column("user_id", width=220, minwidth=140, anchor="w")
+
+        scrollbar = ttk.Scrollbar(
+            table_frame, orient="vertical", command=self.users_tree.yview
+        )
+        self.users_tree.configure(yscrollcommand=scrollbar.set)
+        self.users_tree.grid(row=0, column=0, padx=8, pady=8, sticky="nsew")
+        scrollbar.grid(row=0, column=1, padx=(0, 8), pady=8, sticky="ns")
 
     def _load_data(self):
         try:
             self.service = LibraryService(self.data_dir)
         except LibraryError as exc:
             self.count_label.configure(text="")
+            self.users_count_label.configure(text="")
             self._set_status(f"Erreur : {exc}", error=True)
             return
 
+        self._refresh_displays()
+
+    def _refresh_displays(self):
         self._display_books()
+        self._display_users()
 
     def _display_books(self):
         for item in self.tree.get_children():
@@ -131,6 +200,24 @@ class LibraryApp(ctk.CTk):
         else:
             self._set_status("Aucun livre dans la bibliothèque.")
         self._on_selection_changed()
+
+    def _display_users(self):
+        for item in self.users_tree.get_children():
+            self.users_tree.delete(item)
+
+        users = self.service.users()
+        for user in users:
+            self.users_tree.insert(
+                "",
+                "end",
+                iid=user.user_id,
+                values=(user.name, user.user_id),
+            )
+
+        count = len(users)
+        self.users_count_label.configure(
+            text=f"{count} utilisateur" + ("s" if count != 1 else "")
+        )
 
     def _on_selection_changed(self, event=None):
         isbn = self._selected_isbn()
@@ -172,6 +259,185 @@ class LibraryApp(ctk.CTk):
             text_color="#d9534f" if error else ("gray10", "gray90"),
         )
 
+    def _open_add_book_form(self):
+        if self.service is None:
+            self._set_status("Les données ne sont pas chargées.", error=True)
+            return
+
+        form = ctk.CTkToplevel(self)
+        form.title("Ajouter un livre")
+        form.resizable(False, False)
+        form.transient(self)
+        form.grab_set()
+
+        form.grid_columnconfigure(1, weight=1)
+
+        ctk.CTkLabel(
+            form,
+            text="Ajouter un livre",
+            font=ctk.CTkFont(size=18, weight="bold"),
+        ).grid(row=0, column=0, columnspan=2, padx=20, pady=(20, 12), sticky="w")
+
+        ctk.CTkLabel(form, text="Titre").grid(
+            row=1, column=0, padx=(20, 8), pady=6, sticky="w"
+        )
+        form.title_entry = ctk.CTkEntry(form, placeholder_text="Titre du livre")
+        form.title_entry.grid(row=1, column=1, padx=(0, 20), pady=6, sticky="ew")
+
+        ctk.CTkLabel(form, text="Auteur").grid(
+            row=2, column=0, padx=(20, 8), pady=6, sticky="w"
+        )
+        form.author_entry = ctk.CTkEntry(form, placeholder_text="Auteur")
+        form.author_entry.grid(row=2, column=1, padx=(0, 20), pady=6, sticky="ew")
+
+        ctk.CTkLabel(form, text="ISBN").grid(
+            row=3, column=0, padx=(20, 8), pady=6, sticky="w"
+        )
+        form.isbn_entry = ctk.CTkEntry(form, placeholder_text="ISBN")
+        form.isbn_entry.grid(row=3, column=1, padx=(0, 20), pady=6, sticky="ew")
+
+        form.error_label = ctk.CTkLabel(
+            form, text="", text_color="#d9534f", anchor="w"
+        )
+        form.error_label.grid(
+            row=4, column=0, columnspan=2, padx=20, pady=(8, 4), sticky="ew"
+        )
+
+        buttons = ctk.CTkFrame(form, fg_color="transparent")
+        buttons.grid(
+            row=5, column=0, columnspan=2, padx=20, pady=(4, 20), sticky="e"
+        )
+
+        def close():
+            form.grab_release()
+            form.destroy()
+
+        def submit():
+            try:
+                self.service.add_book(
+                    form.title_entry.get(),
+                    form.author_entry.get(),
+                    form.isbn_entry.get(),
+                )
+            except LibraryError as exc:
+                form.error_label.configure(text=str(exc))
+                return
+
+            title = form.title_entry.get().strip()
+            close()
+            self._refresh_displays()
+            self._set_status(f"« {title} » ajouté.")
+
+        ctk.CTkButton(
+            buttons,
+            text="Annuler",
+            width=100,
+            fg_color="gray40",
+            hover_color="gray30",
+            command=close,
+        ).grid(row=0, column=0, padx=(0, 8))
+
+        form.add_button = ctk.CTkButton(
+            buttons, text="Ajouter", width=100, command=submit
+        )
+        form.add_button.grid(row=0, column=1)
+
+        form.protocol("WM_DELETE_WINDOW", close)
+        form.bind("<Escape>", lambda event: close())
+        form.bind("<Return>", lambda event: submit())
+
+        form.update_idletasks()
+        x = self.winfo_rootx() + (self.winfo_width() - form.winfo_width()) // 2
+        y = self.winfo_rooty() + (self.winfo_height() - form.winfo_height()) // 2
+        form.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        form.after(50, form.title_entry.focus_set)
+
+    def _open_add_user_form(self):
+        if self.service is None:
+            self._set_status("Les données ne sont pas chargées.", error=True)
+            return
+
+        form = ctk.CTkToplevel(self)
+        form.title("Ajouter un utilisateur")
+        form.resizable(False, False)
+        form.transient(self)
+        form.grab_set()
+
+        form.grid_columnconfigure(1, weight=1)
+
+        ctk.CTkLabel(
+            form,
+            text="Ajouter un utilisateur",
+            font=ctk.CTkFont(size=18, weight="bold"),
+        ).grid(row=0, column=0, columnspan=2, padx=20, pady=(20, 12), sticky="w")
+
+        ctk.CTkLabel(form, text="Nom").grid(
+            row=1, column=0, padx=(20, 8), pady=6, sticky="w"
+        )
+        form.name_entry = ctk.CTkEntry(form, placeholder_text="Nom de l'utilisateur")
+        form.name_entry.grid(row=1, column=1, padx=(0, 20), pady=6, sticky="ew")
+
+        ctk.CTkLabel(form, text="Identifiant").grid(
+            row=2, column=0, padx=(20, 8), pady=6, sticky="w"
+        )
+        form.user_id_entry = ctk.CTkEntry(form, placeholder_text="Identifiant")
+        form.user_id_entry.grid(row=2, column=1, padx=(0, 20), pady=6, sticky="ew")
+
+        form.error_label = ctk.CTkLabel(
+            form, text="", text_color="#d9534f", anchor="w"
+        )
+        form.error_label.grid(
+            row=3, column=0, columnspan=2, padx=20, pady=(8, 4), sticky="ew"
+        )
+
+        buttons = ctk.CTkFrame(form, fg_color="transparent")
+        buttons.grid(
+            row=4, column=0, columnspan=2, padx=20, pady=(4, 20), sticky="e"
+        )
+
+        def close():
+            form.grab_release()
+            form.destroy()
+
+        def submit():
+            try:
+                self.service.add_user(
+                    form.name_entry.get(),
+                    form.user_id_entry.get(),
+                )
+            except LibraryError as exc:
+                form.error_label.configure(text=str(exc))
+                return
+
+            name = form.name_entry.get().strip()
+            close()
+            self._refresh_displays()
+            self._set_status(f"« {name} » ajouté.")
+
+        ctk.CTkButton(
+            buttons,
+            text="Annuler",
+            width=100,
+            fg_color="gray40",
+            hover_color="gray30",
+            command=close,
+        ).grid(row=0, column=0, padx=(0, 8))
+
+        form.add_button = ctk.CTkButton(
+            buttons, text="Ajouter", width=100, command=submit
+        )
+        form.add_button.grid(row=0, column=1)
+
+        form.protocol("WM_DELETE_WINDOW", close)
+        form.bind("<Escape>", lambda event: close())
+        form.bind("<Return>", lambda event: submit())
+
+        form.update_idletasks()
+        x = self.winfo_rootx() + (self.winfo_width() - form.winfo_width()) // 2
+        y = self.winfo_rooty() + (self.winfo_height() - form.winfo_height()) // 2
+        form.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        form.after(50, form.name_entry.focus_set)
+
     def _borrow_selected(self):
         book = self._selected_book()
         if book is None:
@@ -198,7 +464,7 @@ class LibraryApp(ctk.CTk):
             self._set_status(f"Erreur : {exc}", error=True)
             return
 
-        self._display_books()
+        self._refresh_displays()
         self._set_status(f"« {book.title} » emprunté par {user_id}.")
 
     def _delete_selected(self):
@@ -221,7 +487,7 @@ class LibraryApp(ctk.CTk):
             self._set_status(f"Erreur : {exc}", error=True)
             return
 
-        self._display_books()
+        self._refresh_displays()
         self._set_status(f"« {book.title} » supprimé.")
 
 
