@@ -1,4 +1,5 @@
 import argparse
+import unicodedata
 from pathlib import Path
 from tkinter import messagebox, ttk
 
@@ -7,6 +8,11 @@ import customtkinter as ctk
 from library_service import LibraryError, LibraryService
 
 DEFAULT_DATA_DIR = Path(__file__).resolve().parent / "data"
+
+
+def _normalize_text(value):
+    value = unicodedata.normalize("NFKD", str(value).casefold())
+    return "".join(char for char in value if not unicodedata.combining(char))
 
 
 class LibraryApp(ctk.CTk):
@@ -39,7 +45,7 @@ class LibraryApp(ctk.CTk):
 
     def _build_books_tab(self, tab):
         tab.grid_columnconfigure(0, weight=1)
-        tab.grid_rowconfigure(1, weight=1)
+        tab.grid_rowconfigure(2, weight=1)
 
         header = ctk.CTkFrame(tab)
         header.grid(row=0, column=0, padx=8, pady=(8, 4), sticky="ew")
@@ -62,8 +68,33 @@ class LibraryApp(ctk.CTk):
         )
         self.add_book_button.grid(row=0, column=2, padx=(4, 12), pady=8)
 
+        search_frame = ctk.CTkFrame(tab)
+        search_frame.grid(row=1, column=0, padx=8, pady=(0, 4), sticky="ew")
+        search_frame.grid_columnconfigure(0, weight=1)
+
+        self.search_entry = ctk.CTkEntry(
+            search_frame, placeholder_text="Rechercher par titre ou auteur…"
+        )
+        self.search_entry.grid(row=0, column=0, padx=(12, 8), pady=8, sticky="ew")
+        self.search_entry.bind("<Return>", lambda event: self._apply_search())
+
+        self.search_button = ctk.CTkButton(
+            search_frame, text="Rechercher", width=110, command=self._apply_search
+        )
+        self.search_button.grid(row=0, column=1, padx=(0, 4), pady=8)
+
+        self.clear_search_button = ctk.CTkButton(
+            search_frame,
+            text="Effacer",
+            width=90,
+            fg_color="gray40",
+            hover_color="gray30",
+            command=self._clear_search,
+        )
+        self.clear_search_button.grid(row=0, column=2, padx=(0, 12), pady=8)
+
         table_frame = ctk.CTkFrame(tab)
-        table_frame.grid(row=1, column=0, padx=8, pady=(0, 4), sticky="nsew")
+        table_frame.grid(row=2, column=0, padx=8, pady=(0, 4), sticky="nsew")
         table_frame.grid_columnconfigure(0, weight=1)
         table_frame.grid_rowconfigure(0, weight=1)
 
@@ -92,7 +123,7 @@ class LibraryApp(ctk.CTk):
         scrollbar.grid(row=0, column=1, padx=(0, 8), pady=8, sticky="ns")
 
         actions = ctk.CTkFrame(tab)
-        actions.grid(row=2, column=0, padx=8, pady=(0, 8), sticky="ew")
+        actions.grid(row=3, column=0, padx=8, pady=(0, 8), sticky="ew")
         actions.grid_columnconfigure(0, weight=1)
 
         self.action_hint = ctk.CTkLabel(
@@ -105,6 +136,11 @@ class LibraryApp(ctk.CTk):
         )
         self.borrow_button.grid(row=0, column=1, padx=(4, 4), pady=8)
 
+        self.return_button = ctk.CTkButton(
+            actions, text="Retourner", width=130, command=self._return_selected
+        )
+        self.return_button.grid(row=0, column=2, padx=(4, 4), pady=8)
+
         self.delete_button = ctk.CTkButton(
             actions,
             text="Supprimer",
@@ -113,7 +149,7 @@ class LibraryApp(ctk.CTk):
             hover_color="#922b21",
             command=self._delete_selected,
         )
-        self.delete_button.grid(row=0, column=2, padx=(4, 12), pady=8)
+        self.delete_button.grid(row=0, column=3, padx=(4, 12), pady=8)
 
     def _build_users_tab(self, tab):
         tab.grid_columnconfigure(0, weight=1)
@@ -173,14 +209,47 @@ class LibraryApp(ctk.CTk):
         self._refresh_displays()
 
     def _refresh_displays(self):
-        self._display_books()
+        if self.search_entry.get().strip():
+            self._apply_search()
+        else:
+            self._display_books()
         self._display_users()
 
-    def _display_books(self):
+    def _apply_search(self):
+        if self.service is None:
+            self._set_status("Les données ne sont pas chargées.", error=True)
+            return
+
+        query = self.search_entry.get().strip()
+        if not query:
+            self._display_books()
+            return
+
+        normalized = _normalize_text(query)
+        books = [
+            book
+            for book in self.service.books()
+            if normalized in _normalize_text(book.title)
+            or normalized in _normalize_text(book.author)
+        ]
+        self._display_books(books)
+
+        if books:
+            self._set_status(f"{len(books)} résultat(s) pour « {query} ».")
+        else:
+            self._set_status(f"Aucun livre ne correspond à « {query} ».")
+
+    def _clear_search(self):
+        self.search_entry.delete(0, "end")
+        self._display_books()
+        self.search_entry.focus_set()
+
+    def _display_books(self, books=None):
         for item in self.tree.get_children():
             self.tree.delete(item)
 
-        books = self.service.books()
+        if books is None:
+            books = self.service.books()
         for book in books:
             if book.available:
                 status = "Disponible"
@@ -224,12 +293,14 @@ class LibraryApp(ctk.CTk):
         if isbn is None:
             self.action_hint.configure(text="Sélectionnez un livre dans la liste.")
             self.borrow_button.configure(state="disabled")
+            self.return_button.configure(state="disabled")
             self.delete_button.configure(state="disabled")
             return
 
         values = self.tree.item(isbn, "values")
         self.action_hint.configure(text=f"Sélection : {values[0]}")
         self.borrow_button.configure(state="normal")
+        self.return_button.configure(state="normal")
         self.delete_button.configure(state="normal")
 
     def _selected_isbn(self):
@@ -466,6 +537,23 @@ class LibraryApp(ctk.CTk):
 
         self._refresh_displays()
         self._set_status(f"« {book.title} » emprunté par {user_id}.")
+
+    def _return_selected(self):
+        book = self._selected_book()
+        if book is None:
+            return
+        if book.available:
+            self._set_status(f"« {book.title} » n'est pas emprunté.", error=True)
+            return
+
+        try:
+            self.service.return_book(book.isbn)
+        except LibraryError as exc:
+            self._set_status(f"Erreur : {exc}", error=True)
+            return
+
+        self._refresh_displays()
+        self._set_status(f"« {book.title} » retourné.")
 
     def _delete_selected(self):
         book = self._selected_book()
