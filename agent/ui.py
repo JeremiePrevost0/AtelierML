@@ -9,8 +9,8 @@ from library_service import LibraryError, LibraryService
 
 DEFAULT_DATA_DIR = Path(__file__).resolve().parent / "data"
 
-
 def _normalize_text(value):
+    // Normaliser le texte pour la recherche insensible à la casse et aux accents
     value = unicodedata.normalize("NFKD", str(value).casefold())
     return "".join(char for char in value if not unicodedata.combining(char))
 
