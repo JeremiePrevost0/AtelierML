@@ -20,7 +20,7 @@ class LibraryService:
 
         self.books_file = self.data_dir / "books.txt"
         self.users_file = self.data_dir / "users.txt"
-        self._library = core.Library()A
+        self._library = core.Library()
         self._file_manager = core.FileManager(
             str(self.books_file), str(self.users_file)
         )
